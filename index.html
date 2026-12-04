@@ -25,7 +25,7 @@ header.mast{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;g
 header.mast>:first-child{justify-self:start}
 header.mast>:last-child{justify-self:end}
 .wm{display:block;width:min(48vw,290px);height:auto}
-.bar{position:sticky;top:0;z-index:40;background:var(--ui);color:var(--uit);padding-top:env(safe-area-inset-top);margin-bottom:14px;box-shadow:0 1px 0 rgba(255,255,255,.06)}
+.bar{position:sticky;top:0;z-index:40;background:var(--ui);color:var(--uit);padding-top:calc(env(safe-area-inset-top) + 12px);margin-bottom:14px;box-shadow:0 1px 0 rgba(255,255,255,.06)}
 .bar .in{max-width:1100px;margin:0 auto;padding:0 16px}
 .main{overflow-x:clip}
 .bar .sb{margin:0 0 12px}
@@ -88,7 +88,7 @@ html.ui-light .wm{filter:invert(1)}
 .rd{display:block;text-align:center;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px;color:var(--tx);text-decoration:none;font-size:13px}
 .pp{display:flex;gap:12px;padding:10px 0 0;color:inherit;text-decoration:none;font-size:14px}
 .pp span{font-size:20px;color:var(--mut);width:18px}
-.sk{border-radius:18px;margin-bottom:10px;background:linear-gradient(90deg,var(--card) 25%,color-mix(in srgb,var(--ui) 20%,#000) 50%,var(--card) 75%);background-size:200% 100%;animation:sh 1.2s infinite}
+.sk{border-radius:18px;margin-bottom:10px;background:linear-gradient(90deg,rgba(255,255,255,.045) 20%,rgba(255,255,255,.11) 50%,rgba(255,255,255,.045) 80%);background-size:220% 100%;animation:sh 1.4s ease-in-out infinite}
 .tabs{position:fixed;bottom:0;left:0;right:0;z-index:20;display:flex;justify-content:space-around;padding:8px 0 calc(8px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--nav) 94%,transparent);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid var(--line)}
 .tabs button,.rail button{background:none;border:0;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;padding:6px 14px;border-radius:14px;cursor:pointer}
 .tabs button.on{color:var(--a)}
@@ -192,7 +192,12 @@ a.orig{display:block;text-align:center;text-decoration:none}
 .bd:empty{display:none}
 .rail .mark{display:block;width:46px;height:auto;margin:0 auto 14px}
 @keyframes up{from{opacity:0;transform:translateY(10px)}}
-@keyframes sh{to{background-position:-200% 0}}
+@keyframes sh{to{background-position:-220% 0}}
+#pb{position:absolute;left:0;right:0;bottom:0;height:2px;overflow:hidden;opacity:0;transition:opacity .25s;pointer-events:none}
+#pb.on{opacity:1}
+#pb::before,.apb::before{content:"";position:absolute;top:0;bottom:0;left:-40%;width:40%;background:linear-gradient(90deg,transparent,var(--a),transparent);animation:pbm 1.15s ease-in-out infinite}
+.apb{position:relative;height:2px;margin:4px 0 16px;border-radius:2px;overflow:hidden;background:rgba(255,255,255,.07)}
+@keyframes pbm{to{left:100%}}
 @keyframes pl{50%{opacity:.25}}
 </style></head><body><div class="app">
 <nav class="rail" id="rail"></nav>
@@ -204,7 +209,7 @@ a.orig{display:block;text-align:center;text-decoration:none}
 </header>
  <div class="sb" id="sbar" hidden><label class="si" data-ic="search"><input id="q" placeholder="Search news…" enterkeyhint="search"></label><button class="ib" id="sx">Cancel</button></div>
  <div class="tabs2" id="tabs2"><div class="row" id="cats"></div><button class="gbtn" id="fb" data-ic="globe" aria-label="Countries & regions" title="Countries & regions"><b class="bd" id="fbd"></b></button></div>
-</div></div><div class="w">
+</div><div id="pb"></div></div><div class="w">
 <div id="st" hidden><i></i><span></span></div>
 <div id="home"><div class="cols"><div>
  <div id="hero"></div>
@@ -294,7 +299,7 @@ $('sx').onclick=()=>{const had=$('q').value.trim();$('q').value='';$('sbar').hid
 $('ov').onclick=e=>{if(e.target===$('ov'))$('ov').classList.remove('on')};
 $('ok').onclick=()=>{$('ov').classList.remove('on');load()};
 $('rs').onclick=()=>{ctry.clear();sync()};
-function st(t,b,err){$('rf').classList.toggle('busy',!!b);$('ptr').classList.toggle('busy',!!b);const e=$('st');e.className=err?'err':'';e.hidden=!(err&&t);e.lastElementChild.textContent=t||''}
+function st(t,b,err){$('rf').classList.toggle('busy',!!b);$('pb').classList.toggle('on',!!b);const e=$('st');e.className=err?'err':'';e.hidden=!(err&&t);e.lastElementChild.textContent=t||''}
 function skel(){$('hero').innerHTML='<div class="sk" style="height:320px;border-radius:22px"></div>';$('list').innerHTML='<div class="sk" style="height:92px"></div>'.repeat(4);$('side').innerHTML='';$('sidelist').innerHTML='';$('list').classList.remove('m3')}
 const isBm=u=>bm.some(b=>b.a.url===u);
 const imgTag=(x,cls)=>x.a.img?'<img'+(cls?' class="'+cls+'"':'')+' loading="lazy" referrerpolicy="no-referrer" alt="" src="'+esc(x.a.img)+'" onerror="imgErr(this)">':'';
@@ -415,15 +420,20 @@ function pickFeeds(q){
  const cs=[...ctry],tp=[...cats].map(x=>CATS[x]);
  let fs=FEEDS;
  if(cs.length){const f2=fs.filter(f=>cs.includes(f.c));if(f2.length)fs=f2}
- const cap=q?24:16;
+ const cap=q?30:16;
  if(tp.length){
   const per=Math.ceil(cap/tp.length);
   const g=[...new Set(tp.flatMap(t=>fs.filter(f=>f.t.includes(t)).slice(0,per)))];
   fs=g.length?g:fs.filter(f=>f.t.includes('*'));
  }else if(!q)fs=fs.filter(f=>f.t.includes('*')).filter(f=>cs.length||['US','GB','RU','QA'].includes(f.c));
+ else if(!cs.length){const by={};fs.forEach(f=>(by[f.c]=by[f.c]||[]).push(f));const ks=Object.keys(by),out=[];for(let i=0;out.length<cap;i++){let any=false;for(const k of ks){if(by[k][i]){out.push(by[k][i]);any=true;if(out.length>=cap)break}}if(!any)break}fs=out}
  return fs.slice(0,cap).map(f=>({...f,topic:tp.find(t=>f.t.includes(t))||(f.t[0]==='*'?'':f.t[0])}));
 }
-const bingFeeds=q=>{const m=/[а-яё]/i.test(q)?'ru-RU':'en-US';return [{n:'Bing',u:'https://www.bing.com/news/search?q='+encodeURIComponent(q)+'&format=rss&setmkt='+m,c:m.slice(3),t:['*'],bing:true,topic:''}]};
+const bingFeeds=(q,t)=>{
+ const cyr=/[а-яё]/i.test(q),ru=cyr?q:t,en=cyr?t:q;
+ const mk=(qq,m)=>qq?{n:'Bing',u:'https://www.bing.com/news/search?q='+encodeURIComponent(qq)+'&format=rss&setmkt='+m,c:m.slice(3),t:['*'],bing:true,topic:''}:null;
+ return [mk(ru,'ru-RU'),mk(en,'en-US')].filter(Boolean);
+};
 function decodeBuf(buf){
  const head=new TextDecoder('ascii').decode(buf.slice(0,200));
  const m=head.match(/encoding=["']([\w-]+)/i);
@@ -490,22 +500,6 @@ function diverse(list,n,srt=true){
  return srt?out.sort((x,y)=>y.date-x.date):out;
 }
 const more={pool:[],seen:new Set(),busy:false,done:false,ready:false,q:'',intent:'',t:0,refetched:0};
-async function gather(q){
- const jobs=pickFeeds(q).map(getFeed);
- if(q)bingFeeds(q).forEach(f=>jobs.push(getFeed(f)));
- const [res,kw]=await Promise.all([Promise.all(jobs),q?kwAll(q):Promise.resolve([])]);
- const ok=res.filter(Boolean).length;
- let all=res.filter(Boolean).flat();
- const sn=new Set();
- all=all.filter(a=>{const k=a.title.toLowerCase().slice(0,60);if(sn.has(k))return false;sn.add(k);return true});
- let ranked;
- if(q){
-  const nd=needles(q,kw);
-  all.forEach(a=>{const h=(a.title+' '+a.desc).toLowerCase();let s=0;nd.forEach(w=>{if(h.indexOf(w)>-1)s++});a.rel=s+(a.bing?1:0)});
-  ranked=all.filter(a=>a.rel>0).sort((x,y)=>y.rel-x.rel||y.date-x.date);
- }else ranked=diverse(all,all.length,false);
- return {ranked,ok,total:jobs.length};
-}
 let useAI=get('bn_ai')!=='0';
 const snip=d=>{d=(d||'').trim();if(d.length<30)return '';const s=d.slice(0,230),m=s.match(/^(.{60,}?[.!?…])\s/);return (m?m[1]:s).slice(0,200)};
 async function mt(texts,to){
@@ -531,6 +525,48 @@ async function kwFor(q){
 async function kwAll(q){
  const [a,b]=await Promise.all([kwFor(q),useAI?aiKeywords(q):Promise.resolve([])]);
  return a.concat(b);
+}
+const STOPW=new Set(['the','and','for','with','from','that','this','are','was','have','has','will','into','over','about','after','before','amid','что','как','для','при','про','или','это','так','его','она','они','все','был','были','под','над']);
+const wordsOf=s=>String(s).toLowerCase().replace(/ё/g,'е').split(/[^\p{L}\p{N}]+/u).filter(w=>w.length>=3&&!/^\d+$/.test(w)&&!STOPW.has(w)).map(w=>/[а-я]/.test(w)&&w.length>5?w.slice(0,-2):w);
+async function translateQuery(q){
+ const cyr=/[а-яёіїєґ]/i.test(q);
+ const o=await mt([q],cyr?'en':'ru');
+ let t=(o[0]&&o[0]!==q)?String(o[0]).trim():'';
+ if(!t&&useAI){const k=await aiKeywords(q);t=k.find(x=>cyr?!/[а-яё]/i.test(x):/[а-яё]/i.test(x))||''}
+ return t;
+}
+async function gather(q){
+ const jobs=pickFeeds(q).map(getFeed);
+ let t='';
+ if(q){
+  t=await translateQuery(q);
+  bingFeeds(q,t).forEach(f=>jobs.push(getFeed(f)));
+ }
+ const res=await Promise.all(jobs);
+ const ok=res.filter(Boolean).length;
+ let all=res.filter(Boolean).flat();
+ const sn=new Set();
+ all=all.filter(a=>{const k=a.title.toLowerCase().slice(0,60);if(sn.has(k))return false;sn.add(k);return true});
+ let ranked;
+ if(q){
+  const gs=[wordsOf(q)];
+  if(t)gs.push(wordsOf(t));
+  all.forEach(a=>{
+   const h=(a.title+' '+a.desc).toLowerCase().replace(/ё/g,'е');
+   let best=0;
+   for(const g of gs){
+    if(!g.length)continue;
+    const m=g.filter(w=>h.indexOf(w)>-1).length;
+    if(m>=(g.length>=2?2:1))best=Math.max(best,m/g.length);
+   }
+   a.rel=best?best+(a.bing?0.5:0):0;
+  });
+  const rel=all.filter(a=>a.rel>0).sort((x,y)=>y.rel-x.rel||y.date-x.date);
+  const ru=rel.filter(a=>isRu(a.title)),en=rel.filter(a=>!isRu(a.title));
+  ranked=[];
+  for(let i=0;i<Math.max(ru.length,en.length);i++){if(ru[i])ranked.push(ru[i]);if(en[i])ranked.push(en[i])}
+ }else ranked=diverse(all,all.length,false);
+ return {ranked,ok,total:jobs.length};
 }
 async function rankBatch(arts,intent){
  const res={scores:null,cats:null,an:'',err:'',weak:false};
@@ -642,6 +678,7 @@ function drawArticle(it,onlyBody){
     else{const nt=d.err||(d.thin&&!d.same?'Not much text in the source — see the full piece at the link below.':'');if(nt)body+='<p class="mt">'+esc(nt)+'</p>'}
   }
   }else{body=d.orig.map(p=>'<p>'+esc(p)+'</p>').join('');const nt=d.err||(d.thin?'Not much text in the source — see the full piece at the link below.':'');if(nt)body+='<p class="mt">'+esc(nt)+'</p>'}
+ if(!d||d.busy)body='<div class="apb"></div>'+body;
  if(onlyBody&&$('abody')){$('abody').innerHTML=body;return}
  const lead='';
  $('ar').innerHTML=
