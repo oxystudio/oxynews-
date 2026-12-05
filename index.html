@@ -226,6 +226,7 @@ a.orig{display:block;text-align:center;text-decoration:none}
  <div class="pn" id="wpn" hidden><div class="lb" style="margin-top:0">Worker address</div><input class="fi" id="wi" placeholder="https://….workers.dev"><button class="go" id="ws" style="margin-top:6px">Save</button></div>
  <div class="pn"><div class="lb" style="margin-top:0">Auto-refresh (every 10 min)</div><button class="ib" id="au">Off</button></div>
  <div class="pn"><button class="ib" id="bc">Clear bookmarks</button></div>
+ <div class="pn"><div class="lb" style="margin-top:0">Connection test</div><p class="mt">Checks the news server, a feed and the translator.</p><button class="ib" id="ct">Run test</button><pre id="ctr" class="mt" style="white-space:pre-wrap;margin:10px 0 0;font:12px/1.5 ui-monospace,Menlo,monospace"></pre></div>
  <p class="mt">Headline font: Gatchina (CC BY 4.0).</p>
 </div>
 </div></div></div>
@@ -465,17 +466,28 @@ function parseFeed(t,f){
  }
  return out;
 }
+const feedCache=new Map();
 async function getFeed(f){
+ const hit=feedCache.get(f.u);
+ if(hit&&Date.now()-hit.t<300000)return hit.v;
  const enc=encodeURIComponent(f.u);
- for(const u of [W+'/rss?u='+enc,'https://api.allorigins.win/raw?url='+enc]){
+ let first='';
+ const urls=[W+'/rss?u='+enc,'https://api.allorigins.win/raw?url='+enc];
+ for(let i=0;i<urls.length;i++){
+  let why='';
   try{
-   const r=await fetch(u,{signal:AbortSignal.timeout(9000)});
-   if(r.status>=400&&r.status<500)return null;
-   if(!r.ok)continue;
-   const t=decodeBuf(await r.arrayBuffer());
-   if(t.indexOf('<')>-1)return parseFeed(t,f);
-  }catch(e){}
+   const r=await fetch(urls[i],{signal:AbortSignal.timeout(9000)});
+   if(r.status===404||r.status===410){first=first||'HTTP '+r.status;break}
+   if(!r.ok)why='HTTP '+r.status;
+   else{
+    const t=decodeBuf(await r.arrayBuffer());
+    if(t.indexOf('<')>-1){const v=parseFeed(t,f);feedCache.set(f.u,{t:Date.now(),v});return v}
+    why='empty answer';
+   }
+  }catch(e){why=(e&&e.name==='TimeoutError')?'timeout':'network error'}
+  if(!first)first=why;
  }
+ (getFeed.fails=getFeed.fails||[]).push(first||'unknown');
  return null;
 }
 async function aiKeywords(q){
@@ -536,6 +548,7 @@ async function translateQuery(q){
  return t;
 }
 async function gather(q){
+ getFeed.fails=[];
  const jobs=pickFeeds(q).map(getFeed);
  let t='';
  if(q){
@@ -566,7 +579,9 @@ async function gather(q){
   ranked=[];
   for(let i=0;i<Math.max(ru.length,en.length);i++){if(ru[i])ranked.push(ru[i]);if(en[i])ranked.push(en[i])}
  }else ranked=diverse(all,all.length,false);
- return {ranked,ok,total:jobs.length};
+ const cnt={};(getFeed.fails||[]).forEach(w=>{cnt[w]=(cnt[w]||0)+1});
+ const top=Object.entries(cnt).sort((x,y)=>y[1]-x[1])[0];
+ return {ranked,ok,total:jobs.length,why:top?top[0]+' ×'+top[1]:''};
 }
 async function rankBatch(arts,intent){
  const res={scores:null,cats:null,an:'',err:'',weak:false};
@@ -610,10 +625,22 @@ async function _load(){
  const q=$('q').value.trim();
  st('',1);skel();
  more.q=q;more.done=false;more.ready=false;more.refetched=0;more.t=Date.now();more.intent=intentNow(q);$('more').innerHTML='';
- const g=await gather(q);
+ let g=await gather(q);
+ if(!g.ok){await new Promise(r=>setTimeout(r,1200));g=await gather(q)}
  const note=' · источников: '+g.ok+'/'+g.total;
  const pool=g.ranked;
- if(!pool.length){$('hero').innerHTML='';$('list').innerHTML='';$('sidelist').innerHTML='';st(g.ok?'Nothing found for this search. Try another word.':'News sources are not responding ('+g.ok+'/'+g.total+'). Check the Worker: address and /diag.',0,1);return}
+ if(!pool.length){
+  let last=null;try{last=JSON.parse(get('bn_last')||'null')}catch(e){}
+  if(!g.ok&&!q&&last&&last.items&&last.items.length){
+   more.ready=false;render(last.items,'');fillImgs(last.items);
+   const hh=new Date(last.t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+   st('Couldn\'t refresh'+(g.why?' ('+g.why+')':'')+' — showing stories saved at '+hh+'.',0,1);
+   return;
+  }
+  $('hero').innerHTML='';$('list').innerHTML='';$('sidelist').innerHTML='';
+  st(g.ok?'Nothing found for this search. Try another word.':'News sources are not responding ('+g.ok+'/'+g.total+')'+(g.why?': '+g.why:'')+'. Check your connection or the Worker (/diag).',0,1);
+  return;
+ }
  const seenB=new Set(JSON.parse(get('bn_seen')||'[]'));
  const arts=pool.splice(0,30);
  more.pool=pool;more.seen=new Set(arts.concat(pool).map(a=>a.url));
@@ -629,6 +656,7 @@ async function _load(){
  if(r.err&&r.err!=='off')errs.push('AI ranking unavailable ('+r.err+')');
  st(errs.join(' · '),0,errs.length>0);
  render(items,r.an);
+ if(!q&&!cats.size&&!ctry.size)put('bn_last',JSON.stringify({t:Date.now(),items:items.slice(0,24).map(compact)}));
  put('bn_seen',JSON.stringify([...new Set([...arts.map(a=>a.url),...seenB])].slice(0,400)));
  fillImgs(items);
  more.ready=true;setTimeout(checkMore,300);
@@ -1070,6 +1098,22 @@ function placeCards(html,reset){
 const relayout=()=>placeCards('',false);
 if(mqWide.addEventListener)mqWide.addEventListener('change',relayout);
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{if(mqWide.matches)relayout()});
+async function connTest(){
+ const out=[];const log=s=>{out.push(s);$('ctr').textContent=out.join('\n')};
+ $('ctr').textContent='Testing…';
+ const T=async(name,url,opt)=>{
+  const t0=performance.now();
+  try{const r=await fetch(url,Object.assign({signal:AbortSignal.timeout(10000)},opt||{}));const b=await r.arrayBuffer();log(name+': HTTP '+r.status+', '+(Math.round(b.byteLength/102.4)/10)+' KB, '+Math.round(performance.now()-t0)+' ms')}
+  catch(e){log(name+': '+((e&&e.name==='TimeoutError')?'timeout (10 s)':'network error')+', '+Math.round(performance.now()-t0)+' ms')}
+ };
+ log('Server: '+W);
+ await T('Server',W+'/');
+ await T('Feed (BBC)',W+'/rss?u='+encodeURIComponent('https://feeds.bbci.co.uk/news/world/rss.xml'));
+ await T('Feed (Lenta)',W+'/rss?u='+encodeURIComponent('https://lenta.ru/rss/news'));
+ await T('Translator',W+'/tr',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({texts:['Hello'],to:'ru'})});
+ log('Done.');
+}
+$('ct').onclick=connTest;
 async function load(){if(load.b)return;load.b=true;try{await _load()}finally{load.b=false}}
 $('rf').onclick=load;
 $('q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.target.blur();load()}});
